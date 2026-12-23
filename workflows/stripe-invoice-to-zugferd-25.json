@@ -1,0 +1,109 @@
+{
+  "name": "Stripe invoice.finalized to ZUGFeRD 2.5 (FacturMint, BR-CO-15 Safe)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "stripe-invoice-finalized",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-stripe-001",
+      "name": "Stripe Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body || $input.first().json;\nconst inv = event?.data?.object || event;\nif (!inv || !inv.lines?.data?.length) {\n  throw new Error('Expected a Stripe invoice.finalized payload with lines.data');\n}\n\n// Integer-cent rounding to prevent KoSIT BR-CO-15 1-cent drift\nconst vatRate = 19;\nconst lines = inv.lines.data.map((line, idx) => {\n  const qty = Number(line.quantity || 1);\n  const grossCents = Number(line.amount || 0);\n  const unitGrossCents = Math.round(grossCents / qty);\n  const unitNetCents = Math.round(unitGrossCents / (1 + vatRate / 100));\n  const lineNetCents = unitNetCents * qty;\n  return {\n    id: String(idx + 1),\n    description: line.description || 'SaaS Subscription',\n    quantity: qty,\n    unit_code: 'C62',\n    unit_price: Number((unitNetCents / 100).toFixed(2)),\n    vat_rate: vatRate,\n    vat_category: 'S',\n    line_total: Number((lineNetCents / 100).toFixed(2))\n  };\n});\n\nconst netCents = lines.reduce((sum, l) => sum + Math.round(l.line_total * 100), 0);\nconst taxCents = Math.round(netCents * vatRate / 100);\nconst grossCents = netCents + taxCents;\n\nconst issueDate = new Date((inv.created || Date.now() / 1000) * 1000).toISOString().slice(0, 10);\n\nreturn [{\n  json: {\n    output_format: 'zugferd_en16931',\n    lang: 'de',\n    response_mode: 'json',\n    invoice: {\n      invoice_number: inv.number || inv.id || 'INV-2027-001',\n      issue_date: issueDate,\n      due_date: issueDate,\n      currency: String(inv.currency || 'eur').toUpperCase(),\n      buyer_reference: inv.metadata?.leitweg_id || '04011000-12345-03',\n      payment_means_code: '58',\n      seller: {\n        name: 'Your SaaS GmbH',\n        street: 'Musterstrasse 1',\n        city: 'Berlin',\n        postal_code: '10115',\n        country_code: 'DE',\n        vat_id: 'DE123456789',\n        email: 'billing@example.de',\n        phone: '+49 30 1234567'\n      },\n      buyer: {\n        name: inv.customer_name || 'Customer GmbH',\n        street: inv.customer_address?.line1 || 'Hauptstrasse 10',\n        city: inv.customer_address?.city || 'Munich',\n        postal_code: inv.customer_address?.postal_code || '80331',\n        country_code: inv.customer_address?.country || 'DE',\n        vat_id: inv.customer_tax_ids?.[0]?.value || '',\n        email: inv.customer_email || 'ap@customer.de'\n      },\n      line_items: lines,\n      line_total_amount: Number((netCents / 100).toFixed(2)),\n      tax_basis_amount: Number((netCents / 100).toFixed(2)),\n      tax_amount: Number((taxCents / 100).toFixed(2)),\n      grand_total_amount: Number((grossCents / 100).toFixed(2)),\n      due_payable_amount: Number((grossCents / 100).toFixed(2))\n    }\n  }\n}];"
+      },
+      "id": "code-normalize-002",
+      "name": "Normalize Stripe Invoice (BR-CO-15 Safe)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.facturmint.com/api/v1/convert",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.FACTURMINT_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "http-facturmint-003",
+      "name": "FacturMint Convert to ZUGFeRD 2.5",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { valid: $json.valid, filename: $json.filename, checks_passed: $json.checks_passed, checks_total: $json.checks_total } }}",
+        "options": {}
+      },
+      "id": "respond-webhook-004",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1060, 300]
+    }
+  ],
+  "connections": {
+    "Stripe Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Stripe Invoice (BR-CO-15 Safe)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Stripe Invoice (BR-CO-15 Safe)": {
+      "main": [
+        [
+          {
+            "node": "FacturMint Convert to ZUGFeRD 2.5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FacturMint Convert to ZUGFeRD 2.5": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

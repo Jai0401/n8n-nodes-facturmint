@@ -1,0 +1,58 @@
+{
+  "name": "n8n-nodes-facturmint",
+  "version": "1.0.0",
+  "description": "n8n community node and importable workflows for validating, extracting, and generating EU B2B e-invoices (ZUGFeRD 2.5, Factur-X 1.09, XRechnung 3.0, Peppol BIS 3.0) via FacturMint's zero-retention RAM-only API.",
+  "license": "MIT",
+  "homepage": "https://facturmint.com",
+  "author": {
+    "name": "Jaimin Godhani",
+    "email": "jaimin@facturmint.com",
+    "url": "https://facturmint.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jai0401/n8n-nodes-facturmint.git"
+  },
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "zugferd",
+    "xrechnung",
+    "factur-x",
+    "peppol",
+    "en16931",
+    "e-rechnung",
+    "stripe",
+    "einvoice",
+    "facturmint"
+  ],
+  "main": "index.js",
+  "files": [
+    "dist",
+    "workflows"
+  ],
+  "scripts": {
+    "build": "tsc && npm run copy-assets",
+    "copy-assets": "node -e \"const fs=require('fs');fs.mkdirSync('dist/nodes/FacturMint',{recursive:true});fs.copyFileSync('nodes/FacturMint/facturmint.svg','dist/nodes/FacturMint/facturmint.svg');\"",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/smoke.test.mjs",
+    "prepublishOnly": "npm run build"
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/FacturMintApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/FacturMint/FacturMint.node.js"
+    ]
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "n8n-workflow": "^1.70.0",
+    "typescript": "^5.7.0"
+  }
+}
